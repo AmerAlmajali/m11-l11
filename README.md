@@ -93,6 +93,10 @@ are unimplemented). Implement `api/observability.py`, wire the three
 middlewares + mount `/metrics` in `api/main.py`, and implement
 `eval_rag_smoke.py`; then re-run.
 
+## Observability
+
+Three Prometheus metric families are declared at module scope in `api/observability.py`. `requests_total` is a Counter with labels `path` and `status` that tracks request volume by endpoint and HTTP status code. `request_latency_seconds` is a Histogram with a single `path` label using the default Prometheus latency buckets (`.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10` seconds) — these buckets span three orders of magnitude and cover everything from sub-millisecond in-process health checks to the ~10 s cold-cache latency of `/rag/answer`. `inflight_requests` is a Gauge with no labels that reflects the number of requests currently being handled. All three families are exposed at `GET /metrics` in the OpenMetrics text format; scrape it with `curl http://localhost:8000/metrics` to see live `# HELP`, `# TYPE`, and sample lines for every declared family.
+
 ## Tear down
 
 ```bash

@@ -21,6 +21,7 @@ Read ``api/observability.py`` for the methodology and where the symbols
 come from. Read ``api/rag.py`` + ``api/kg.py`` + ``api/nlp.py`` for the
 vendored M10 reference implementations.
 """
+
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -32,11 +33,17 @@ from fastapi.middleware.cors import CORSMiddleware
 # TODO (learner): import the three middleware classes from api.observability.
 # Hint: RequestIdMiddleware, StructuredLoggingMiddleware, MetricsMiddleware.
 # ---------------------------------------------------------------------------
+from .observability import (
+    MetricsMiddleware,
+    RequestIdMiddleware,
+    StructuredLoggingMiddleware,
+)
 
 # ---------------------------------------------------------------------------
 # TODO (learner): import make_asgi_app from prometheus_client so you can
 # mount /metrics below.
 # ---------------------------------------------------------------------------
+from prometheus_client import make_asgi_app
 
 from .deps import get_generator, get_nlp, get_session, get_weaviate
 from .kg import wrap_kg_query
@@ -54,7 +61,6 @@ from .nlp import extract_entities
 from .rag import compose_rag
 from .w9b_mapper.errors import UnsupportedQueryError
 from .w9b_mapper.shapes import SUPPORTED_PATTERNS
-
 
 _logger = logging.getLogger("m11.api")
 
@@ -79,6 +85,7 @@ async def lifespan(app: FastAPI):
 
     try:
         from neo4j import GraphDatabase
+
         app.state.neo4j_driver = GraphDatabase.driver(
             os.environ["NEO4J_URI"],
             auth=(os.environ["NEO4J_USER"], os.environ["NEO4J_PASSWORD"]),
@@ -88,18 +95,21 @@ async def lifespan(app: FastAPI):
 
     try:
         import weaviate
+
         app.state.weaviate_client = weaviate.Client(os.environ["WEAVIATE_URL"])
     except Exception as exc:
         app.state.degraded.append(f"weaviate:{exc.__class__.__name__}")
 
     try:
         import spacy
+
         app.state.nlp = spacy.load("en_core_web_sm")
     except Exception as exc:
         app.state.degraded.append(f"spacy:{exc.__class__.__name__}")
 
     try:
         from .m8_rag import load_generator
+
         app.state.generator = load_generator()
     except Exception as exc:
         app.state.degraded.append(f"generator:{exc.__class__.__name__}")
@@ -137,11 +147,13 @@ app.add_middleware(
 #     request-id outermost, structured-logging middle, metrics innermost.
 # ---------------------------------------------------------------------------
 
-
+app.add_middleware(MetricsMiddleware)
+app.add_middleware(StructuredLoggingMiddleware)
+app.add_middleware(RequestIdMiddleware)
 # ---------------------------------------------------------------------------
 # TODO (learner): mount /metrics on ``app`` using ``make_asgi_app()``.
 # ---------------------------------------------------------------------------
-
+app.mount("/metrics", make_asgi_app())
 
 # ---------------------------------------------------------------------------
 # Vendored M10 endpoints (do not modify).
